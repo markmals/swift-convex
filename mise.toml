@@ -7,7 +7,7 @@ lockfile_platforms = ["macos-arm64", "linux-x64", "linux-arm64"]
 disable_tools = ["swift"]
 
 [tools]
-"github:markmals/workbench" = "3.0.1"
+"github:markmals/workbench" = "3.1.0"
 hk = "2.8.1"
 gh = "2.103.2"
 "github:gastownhall/beads" = "1.3.2"
