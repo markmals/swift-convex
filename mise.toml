@@ -112,3 +112,7 @@ run = "varlock run --filter GITHUB_TOKEN -- knope prepare-release --verbose"
 
 [tasks.release]
 run = "varlock run --filter GITHUB_TOKEN -- knope release --verbose"
+
+[tasks.doctor]
+description = "Check whether this machine and its agent shells are ready for this Workbench project"
+run = "workbench project doctor --output text"
