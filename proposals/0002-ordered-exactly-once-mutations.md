@@ -2,7 +2,7 @@
 id: proposal.0002
 title: Ordered, Exactly-Once Mutations
 authors: [Claude (agent, for Mark Malstrom)]
-status: accepted
+status: implemented
 pull-request: https://github.com/markmals/swift-convex/pull/6
 issues: []
 supersedes: []
