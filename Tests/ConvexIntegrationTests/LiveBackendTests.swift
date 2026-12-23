@@ -64,13 +64,17 @@ struct LiveBackendTests {
 }
 
 func liveClient() throws -> ConvexClient {
+    ConvexClient(deploymentURL: try liveDeploymentURL())
+}
+
+func liveDeploymentURL() throws -> URL {
     let endpoint = try #require(ProcessInfo.processInfo.environment["CONVEX_INTEGRATION_URL"])
     let url = try #require(URL(string: endpoint))
     try #require(
         url.host == "127.0.0.1" || url.host == "localhost",
         "Integration fixtures must use a disposable loopback deployment"
     )
-    return ConvexClient(deploymentURL: url)
+    return url
 }
 
 @MainActor

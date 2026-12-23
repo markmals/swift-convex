@@ -77,6 +77,35 @@ try await client.execute(action: API.Notifications.Deliver(messageID: messageID)
 
 `fetch(_:)` uses the shared Rust client's one-shot query. `execute(mutation:)` accepts only mutation requests; `execute(action:)` accepts only action requests. Each method infers its output from the request. Canceling a mutation/action wait does not imply server rollback or prove that the server did not execute it.
 
+## Send mutations in order
+
+A client sends its mutations, and the deployment runs them, in the order the client queues them. Each call fixes its place before it can suspend, so mutations go out in the order your code calls them, and later mutations don't wait for earlier results. The [`execute(mutation:)` reference](../Sources/Convex/Client/ConvexClient.swift) states the exact rule.
+
+To show a change at once and send it in the background, queue it with `enqueue(mutation:)`. It returns as soon as the mutation is queued and hands back a `Task` for the result:
+
+```swift
+@MainActor
+func post(_ body: String, in channelID: DocumentID<API.Tables.Channels>) {
+    showPending(body)
+    let sent = client.enqueue(mutation: API.Messages.Send(body: body, channelID: channelID))
+    Task {
+        do {
+            _ = try await sent.value
+        } catch {
+            showFailure(error, for: body)
+        }
+    }
+}
+```
+
+Two `post` calls in a row reach the deployment in that order, even while the first is still in flight. Calling `execute(mutation:)` keeps the same order when the calls start on one actor, including in tasks created there with explicit isolation, such as `Task { @MainActor in try await client.execute(mutation: request) }`. A plain `Task { … }`, a detached task, or a task-group child has no start order of its own, so queue with `enqueue(mutation:)` before handing work to one. Queries, actions, and authentication changes are not part of this order.
+
+A mutation commits at most once. If the connection drops before its result arrives, the client resends it after reconnecting, and the deployment recognizes a mutation it already committed and returns the original result. The deployment remembers committed mutations for two weeks by default, which bounds how long a disconnected client can wait and still have its retry recognized. Canceling a wait, or the task `enqueue(mutation:)` returned, never removes the mutation from the queue.
+
+Authentication changes are not ordered with queued mutations, so a mutation runs under whatever identity the connection has when the client sends it. A mutation sent before the authentication provider changes fails instead of being resent under the new identity if the connection drops before it completes. To keep one account's mutations from ever running as another's, give each signed-in session its own client.
+
+Actions are never resent: an action that was already sent when the connection drops fails, because running it twice could repeat its side effects.
+
 ## Preserve wire meaning
 
 Required nullable fields must be supplied, even when their value is nil. Optional nonnullable nil omits a field. Optional nullable fields use `ConvexField`: `.omitted` omits the key; `.value(nil)` sends null. Generated types preserve Int64 versus Float64, bytes envelopes, document brands, and exact wire keys. See the [contract format](contract-format.md) for the source semantics.

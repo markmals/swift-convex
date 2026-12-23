@@ -9,7 +9,7 @@ title: Verifying Swift Convex
 
 ## Tagged consumer and published artifacts
 
-`mise run test:consumer` copies the current source snapshot into an isolated repository, tags the version in `Consumer/Package.swift`, and resolves it as a normal SwiftPM dependency. It compiles generated requests and the SwiftUI Observation example without `@testable`, then proves that wrong-table IDs, wrong operation kinds (including swapped `execute` labels), omitted required arguments, and caller-selected output types are rejected by the compiler.
+`mise run test:consumer` copies the current source snapshot into an isolated repository, tags the version in `Consumer/Package.swift`, and resolves it as a normal SwiftPM dependency. It compiles generated requests and the SwiftUI Observation example without `@testable`, then proves that wrong-table IDs, wrong operation kinds (including swapped `execute` labels and an action passed to `enqueue(mutation:)`), omitted required arguments, and caller-selected output types are rejected by the compiler.
 
 The consumer deliberately ignores `CONVEX_NATIVE_LOCAL` and downloads the public native artifact. No credentials are needed for package resolution or artifact downloads. `CONVEX_TEST_NETRC` remains available for testing private forks with an external mode-0600 netrc file; no token belongs in this repository.
 
@@ -24,7 +24,7 @@ With that repository checked out beside this one:
 CONVEX_INTEGRATION_URL=http://127.0.0.1:3290 mise run test:integration
 ```
 
-Tests create uniquely named channels on loopback. They exercise generated mutations, actions, one-shot reads, live Observation and async-sequence updates, nullable results, commit timestamps, bytes, Int64 limits, nonfinite doubles, tuples, literals, unions, and omission versus explicit null. Without `CONVEX_INTEGRATION_URL`, they are disabled and never contact a deployment.
+Tests create uniquely named channels on loopback. They exercise generated mutations, actions, one-shot reads, live Observation and async-sequence updates, nullable results, commit timestamps, bytes, Int64 limits, nonfinite doubles, tuples, literals, unions, and omission versus explicit null. They also prove that mutations started back to back commit in call order, and, through a loopback proxy that cuts the connection as a mutation response passes, that a resent mutation commits once. Without `CONVEX_INTEGRATION_URL`, they are disabled and never contact a deployment.
 
 To include real token-provider installation and logout, generate a disposable fixture JWT without printing it:
 

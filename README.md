@@ -11,7 +11,7 @@ Add the package through Swift Package Manager:
 ```swift
 .package(
     url: "https://github.com/markmals/swift-convex.git",
-    from: "0.1.0"
+    from: "0.2.0"
 )
 ```
 
@@ -58,6 +58,7 @@ Keep `messages` in stable view state. Reading its `.state` in SwiftUI tracks `.l
 - `fetch(_:)` performs an async one-shot read.
 - `snapshots(for:)` supplies a throwing async sequence of snapshots.
 - `execute(mutation:)` and `execute(action:)` accept only their matching request kinds.
+- `enqueue(mutation:)` queues a mutation without waiting and returns a task for its result; a client sends its mutations in the order they are queued.
 
 The [client guide](guides/using-convex.md) includes a SwiftUI view, cancellation rules, authentication, and typed mutation examples.
 
@@ -81,7 +82,7 @@ Maintainer build/test tasks opt into the local native artifact. The external-con
 | `mise run build:platforms`  | Arm64 iOS device and simulator builds.                                                       |
 | `mise run docs`             | Public DocC reference with documentation warnings treated as errors.                         |
 | `mise run test:integration` | Live generated calls against an explicitly configured disposable backend.                    |
-| `mise run native:test`      | Rust value validation, cancellation, and authentication boundary tests.                      |
+| `mise run native:test`      | Rust value validation, cancellation, authentication, mutation order, and retry identity.     |
 | `mise run native:package`   | Matched native archive, checksum, provenance, and dependency license text.                   |
 
 The [verification guide](guides/verification.md) describes the live fixture and native release workflow. Unit tests require no deployment. Live tests are disabled unless a loopback fixture URL is supplied.
