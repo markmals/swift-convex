@@ -17,7 +17,8 @@ struct NativeClientTests {
 
         let failures: [any Error] = await [
             failure { try await client.query("messages:list", arguments: invalidJSON) },
-            failure { try await client.mutation("messages:send", arguments: invalidValue) },
+            failure { try client.enqueueMutation("messages:send", arguments: invalidValue) },
+            failure { try client.enqueueMutation("../messages:send", arguments: [:]) },
             failure { try await client.action("messages:deliver", arguments: invalidJSON) },
             failure { try await client.query("../messages:list", arguments: [:]) },
             failure {
@@ -60,7 +61,7 @@ struct NativeClientTests {
             case "query":
                 _ = try await client.query("messages:list", arguments: arguments)
             case "mutation":
-                _ = try await client.mutation("messages:list", arguments: arguments)
+                _ = try await client.enqueueMutation("messages:list", arguments: arguments).result()
             case "action":
                 _ = try await client.action("messages:list", arguments: arguments)
             default:

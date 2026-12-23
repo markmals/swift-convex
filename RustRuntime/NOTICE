@@ -8,9 +8,11 @@ Version 2.0. LICENSE in this directory is that project's license, unchanged.
 
 Changes made by swift-convex to src/lib.rs (now src/*.rs) and the build files:
 
-- Depend on convex 0.10.4 (subscription leak fix, get-convex/convex-rs#15)
-  instead of the 0.10.3 lockfile, and use rustls with the ring provider and
-  webpki roots in place of aws-lc-rs.
+- Depend on convex 0.11.1 instead of the 0.10.3 lockfile, so the WebSocket
+  session survives reconnects and resent mutations commit once, and use rustls
+  with the ring provider and webpki roots in place of aws-lc-rs.
+- Queue mutations synchronously and hand them to the Convex client in queue
+  order without waiting for results, instead of starting each on its own task.
 - Move from UniFFI 0.28 UDL to UniFFI 0.32.2 procedural macros and rename the
   exported interface for the internal ConvexNative Swift target.
 - Return structured InvalidRequest errors for malformed function paths, JSON,

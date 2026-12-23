@@ -54,12 +54,10 @@ async fn malformed_requests_fail_without_panicking_or_connecting() {
             .await
             .err(),
         client
-            .mutation(
-                "messages:send".to_owned(),
-                invalid_value.clone(),
-                Arc::new(CancellationSignal::new()),
-            )
-            .await
+            .mutation("messages:send".to_owned(), invalid_value.clone())
+            .err(),
+        client
+            .mutation("../messages:send".to_owned(), HashMap::new())
             .err(),
         client
             .action(
@@ -164,7 +162,10 @@ async fn cancellation_interrupts_every_pending_operation() {
                 let args = arguments(&[("limit", "10")]);
                 match operation {
                     "query" => client.query(path, args, cancellation).await.map(drop),
-                    "mutation" => client.mutation(path, args, cancellation).await.map(drop),
+                    "mutation" => match client.mutation(path, args) {
+                        Ok(mutation) => mutation.result(cancellation).await.map(drop),
+                        Err(error) => Err(error),
+                    },
                     "action" => client.action(path, args, cancellation).await.map(drop),
                     _ => client
                         .subscribe(path, args, Arc::new(IgnoredResults), cancellation)
@@ -189,6 +190,30 @@ async fn cancellation_interrupts_every_pending_operation() {
             "{operation}: {outcome:?}"
         );
     }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn only_the_first_wait_receives_a_mutation_result() {
+    let (_listener, url) = unresponsive_deployment();
+    let client = RuntimeClient::new(url, None);
+    let mutation = client
+        .mutation("messages:send".to_owned(), HashMap::new())
+        .expect("a valid mutation is queued");
+
+    let cancellation = Arc::new(CancellationSignal::new());
+    cancellation.cancel();
+    let first = mutation.result(cancellation).await;
+    assert!(matches!(first, Err(RuntimeError::Cancelled)), "{first:?}");
+    let second = timeout(
+        PROMPTLY,
+        mutation.result(Arc::new(CancellationSignal::new())),
+    )
+    .await
+    .expect("a second wait fails at once");
+    assert!(
+        matches!(second, Err(RuntimeError::Internal { .. })),
+        "{second:?}"
+    );
 }
 
 struct ConnectionRecorder(mpsc::UnboundedSender<ConnectionState>);

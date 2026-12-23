@@ -19,7 +19,7 @@ mod values;
 
 pub use auth::{AuthTokenProvider, TokenRequest};
 pub use cancellation::CancellationSignal;
-pub use client::{RuntimeClient, SubscriptionHandle};
+pub use client::{PendingMutation, RuntimeClient, SubscriptionHandle};
 pub use error::RuntimeError;
 pub use observers::{ConnectionObserver, ConnectionState, QueryObserver};
 

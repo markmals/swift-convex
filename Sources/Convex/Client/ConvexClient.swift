@@ -51,19 +51,86 @@ public final class ConvexClient: Observable, Sendable {
 
     /// Runs a mutation and returns its result.
     ///
-    /// Canceling the calling task stops the wait, not the mutation: the server may still
-    /// commit it.
+    /// ## Mutation order
+    ///
+    /// The client sends its mutations to the deployment in the order it queues them, and the
+    /// deployment runs them one at a time in that order. This method queues its mutation on the
+    /// caller's actor before it first suspends; ``enqueue(mutation:)`` queues before it returns.
+    /// So mutations are sent in the order the app calls them whenever those calls have an order:
+    ///
+    /// - calls made one after another in one task or function;
+    /// - calls that start on the same actor, including calls in tasks created there in order
+    ///   with explicit isolation, such as `Task { @MainActor in … }`;
+    /// - ``enqueue(mutation:)`` calls, from any context.
+    ///
+    /// Calls that race on different actors or threads are queued in the order they reach the
+    /// client. A plain `Task { … }`, a detached task, or a task-group child starts at no fixed
+    /// time, so a call inside one has no order relative to other tasks; call
+    /// ``enqueue(mutation:)`` before creating such a task to fix its place.
+    ///
+    /// Queuing never waits for the connection or for earlier mutations: later mutations are sent
+    /// while earlier ones are still in flight. Queries, actions, and authentication changes are
+    /// not part of this order.
+    ///
+    /// ## Delivery
+    ///
+    /// A mutation commits at most once. If the connection drops before its result arrives, the
+    /// client resends it after reconnecting, and the deployment answers a retry of a mutation it
+    /// already committed with the original result instead of running it again. A mutation made
+    /// before the authentication provider changes fails, rather than being resent under the new
+    /// identity, if the connection drops before it completes.
+    ///
+    /// Calling this method queues the mutation even when the calling task is already canceled.
+    /// Canceling stops the wait, not the mutation: the deployment may still commit it. If the
+    /// arguments cannot be encoded, nothing is queued and this throws
+    /// ``ConvexClientError/encoding(functionPath:underlying:)``.
     @discardableResult
-    public func execute<Request: MutationRequest>(mutation request: Request) async throws
-        -> Request.Output
-    {
-        try await perform(request, as: .mutation)
+    nonisolated(nonsending) public func execute<Request: MutationRequest>(
+        mutation request: Request
+    ) async throws -> Request.Output {
+        try await queue(request).output()
+    }
+
+    /// Queues a mutation and returns a task that completes with its result.
+    ///
+    /// The mutation is queued before this method returns, behind every mutation this client
+    /// queued before it, so its place follows the call order described in
+    /// ``execute(mutation:)``, which also describes how it is delivered. Queuing doesn't wait
+    /// for the connection or for earlier mutations.
+    ///
+    /// The task completes with the decoded output, or throws what ``execute(mutation:)`` would
+    /// throw. If the arguments cannot be encoded, nothing is queued and the task throws
+    /// ``ConvexClientError/encoding(functionPath:underlying:)``. Canceling or discarding the
+    /// task stops the wait, not the mutation: the deployment may still commit it.
+    @discardableResult
+    public func enqueue<Request: MutationRequest>(mutation request: Request) -> Task<
+        Request.Output, any Error
+    > {
+        let mutation: QueuedMutation<Request.Output>
+        do {
+            mutation = try queue(request)
+        } catch {
+            return Task { throw error }
+        }
+        return Task { try await mutation.output() }
+    }
+
+    private func queue<Request: MutationRequest>(_ request: Request) throws -> QueuedMutation<
+        Request.Output
+    > {
+        let arguments = try ClientCoding.arguments(of: request)
+        let pending = try transport.enqueueMutation(
+            path: Request.functionPath,
+            arguments: arguments
+        )
+        return QueuedMutation(pending: pending, functionPath: Request.functionPath)
     }
 
     /// Runs an action and returns its result.
     ///
-    /// Actions are never retried automatically. Canceling the calling task stops the wait,
-    /// not the action: its side effects may still happen.
+    /// Actions are never retried automatically: an action that was already sent when the
+    /// connection drops fails instead of being resent. Canceling the calling task stops the
+    /// wait, not the action: its side effects may still happen.
     @discardableResult
     public func execute<Request: ActionRequest>(action request: Request) async throws
         -> Request.Output
@@ -141,6 +208,17 @@ public final class ConvexClient: Observable, Sendable {
         async throws
     {
         try await authentication.install(provider, using: transport)
+    }
+}
+
+/// A mutation in the transport's queue, decoded as its request's output once it completes.
+struct QueuedMutation<Output: ConvexValueCodable>: Sendable {
+    let pending: any ConvexPendingMutation
+    let functionPath: String
+
+    func output() async throws -> Output {
+        let payload = try await pending.result()
+        return try ClientCoding.decode(Output.self, from: payload, functionPath: functionPath)
     }
 }
 
