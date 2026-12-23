@@ -3,7 +3,7 @@ id: proposal.0002
 title: Ordered, Exactly-Once Mutations
 authors: [Claude (agent, for Mark Malstrom)]
 status: draft
-pull-request:
+pull-request: https://github.com/markmals/swift-convex/pull/6
 issues: []
 supersedes: []
 ---
@@ -104,7 +104,7 @@ an action is in flight when the connection drops        → the action fails and
 
 **`execute(mutation:)`** keeps its signature and `@discardableResult`, and is declared `nonisolated(nonsending)`. Beyond the order rule, its doc comment states:
 
-- A mutation commits at most once. If the connection drops before its result arrives, the client resends it after reconnecting, and the deployment answers the retry with the original outcome instead of running it again.
+- A mutation commits at most once. If the connection drops before its result arrives, the client resends it after reconnecting, and the deployment answers a retry of a mutation it already committed with the original result instead of running it again.
 - A mutation made before the authentication provider changes fails, rather than being resent under the new identity, if the connection drops before it completes.
 - Calling it queues the mutation even when the calling task is already canceled. Canceling stops the wait, not the mutation: the deployment may still commit it.
 - If the arguments cannot be encoded, nothing is queued and it throws `ConvexClientError.encoding`; a path or argument the native runtime rejects queues nothing and throws `ConvexClientError.runtime`.
