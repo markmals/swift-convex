@@ -10,5 +10,5 @@ default: major
 - Resent mutations after a dropped connection commit once (convex 0.11.1)
 - `execute(mutation:)` in a canceled task still sends its mutation
 - Actions in flight during a dropped connection fail instead of running twice
-- Requests made before an authentication change fail after a reconnect instead of running as the new user
+- Requests sent before an authentication change fail after a reconnect instead of running as the new user
 - `execute(mutation:)` returns once live queries reflect the write

@@ -104,8 +104,8 @@ an action is in flight when the connection drops        → the action fails and
 
 **`execute(mutation:)`** keeps its signature and `@discardableResult`, and is declared `nonisolated(nonsending)`. Beyond the order rule, its doc comment states:
 
-- A mutation commits at most once. If the connection drops before its result arrives, the client resends it after reconnecting, and the deployment answers a retry of a mutation it already committed with the original result instead of running it again.
-- A mutation made before the authentication provider changes fails, rather than being resent under the new identity, if the connection drops before it completes.
+- A mutation commits at most once. If the connection drops before its result arrives, the client resends it after reconnecting, and the deployment answers a retry of a mutation it already committed with the original result instead of running it again. The deployment keeps what it needs to recognize a retry for a limited time (two weeks by default), so only a retry after a longer disconnection could run again.
+- Authentication changes are not ordered with queued mutations, so a mutation runs under the identity the connection has when the client sends it. A mutation sent before the authentication provider changes fails, rather than being resent under the new identity, if the connection drops before it completes.
 - Calling it queues the mutation even when the calling task is already canceled. Canceling stops the wait, not the mutation: the deployment may still commit it.
 - If the arguments cannot be encoded, nothing is queued and it throws `ConvexClientError.encoding`; a path or argument the native runtime rejects queues nothing and throws `ConvexClientError.runtime`.
 
@@ -171,7 +171,7 @@ Behavior changes, released as breaking (0.2.0, a minor bump under 0.x semantic v
 - `execute(mutation:)` encodes arguments on the caller's actor before suspending.
 - A mutation left unanswered by a dropped connection commits at most once; before, it could commit twice.
 - An action already sent when the connection drops fails with "Connection lost while action was in flight"; before, it was resent and could run twice.
-- A mutation or action made before an authentication provider change fails if the connection drops before it completes; before, it was resent under the new identity.
+- A mutation or action sent before an authentication provider change fails if the connection drops before it completes; before, it was resent under the new identity.
 - `execute(mutation:)` returns only once the native client's query results reflect the write.
 
 Applications download the new native artifact automatically; no stored data or configuration changes.

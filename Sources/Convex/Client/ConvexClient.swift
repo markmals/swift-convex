@@ -76,9 +76,14 @@ public final class ConvexClient: Observable, Sendable {
     ///
     /// A mutation commits at most once. If the connection drops before its result arrives, the
     /// client resends it after reconnecting, and the deployment answers a retry of a mutation it
-    /// already committed with the original result instead of running it again. A mutation made
-    /// before the authentication provider changes fails, rather than being resent under the new
-    /// identity, if the connection drops before it completes.
+    /// already committed with the original result instead of running it again. The deployment
+    /// keeps what it needs to recognize a retry for a limited time, two weeks by default, so only
+    /// a retry after a longer disconnection could run again.
+    ///
+    /// A mutation runs under the identity the connection has when the client sends it, because
+    /// authentication changes are not ordered with queued mutations. One that was sent before the
+    /// authentication provider changed fails, rather than being resent under the new identity,
+    /// if the connection drops before it completes.
     ///
     /// Calling this method queues the mutation even when the calling task is already canceled.
     /// Canceling stops the wait, not the mutation: the deployment may still commit it. If the

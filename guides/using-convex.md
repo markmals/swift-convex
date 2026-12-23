@@ -100,7 +100,9 @@ func post(_ body: String, in channelID: DocumentID<API.Tables.Channels>) {
 
 Two `post` calls in a row reach the deployment in that order, even while the first is still in flight. Calling `execute(mutation:)` keeps the same order when the calls start on one actor, including in tasks created there with explicit isolation, such as `Task { @MainActor in try await client.execute(mutation: request) }`. A plain `Task { … }`, a detached task, or a task-group child has no start order of its own, so queue with `enqueue(mutation:)` before handing work to one. Queries, actions, and authentication changes are not part of this order.
 
-A mutation commits at most once. If the connection drops before its result arrives, the client resends it after reconnecting, and the deployment recognizes a mutation it already committed and returns the original result. Canceling a wait, or the task `enqueue(mutation:)` returned, never removes the mutation from the queue. A mutation made before the authentication provider changes fails instead of being resent under the new identity if the connection drops before it completes.
+A mutation commits at most once. If the connection drops before its result arrives, the client resends it after reconnecting, and the deployment recognizes a mutation it already committed and returns the original result. The deployment remembers committed mutations for two weeks by default, which bounds how long a disconnected client can wait and still have its retry recognized. Canceling a wait, or the task `enqueue(mutation:)` returned, never removes the mutation from the queue.
+
+Authentication changes are not ordered with queued mutations, so a mutation runs under whatever identity the connection has when the client sends it. A mutation sent before the authentication provider changes fails instead of being resent under the new identity if the connection drops before it completes. To keep one account's mutations from ever running as another's, give each signed-in session its own client.
 
 Actions are never resent: an action that was already sent when the connection drops fails, because running it twice could repeat its side effects.
 
