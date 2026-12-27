@@ -37,13 +37,20 @@ public final class NativeClient: Sendable {
         }
     }
 
-    /// Runs the mutation at `path` and returns its Convex-encoded result.
+    /// Queues the mutation at `path` behind every mutation this client queued before it.
     ///
-    /// Task cancellation stops waiting and throws `CancellationError`; the mutation may still
-    /// execute on the deployment.
-    public func mutation(_ path: String, arguments: [String: String]) async throws -> String {
-        try await perform { cancellation in
-            try await runtime.mutation(name: path, args: arguments, cancellation: cancellation)
+    /// The deployment receives, and runs, this client's mutations in queue order. Queuing never
+    /// suspends and never waits for the connection or for earlier mutations, which may still be
+    /// in flight; concurrent callers are queued in the order they arrive. Malformed paths or
+    /// arguments throw ``NativeError/internalError(_:)`` and queue nothing.
+    public func enqueueMutation(_ path: String, arguments: [String: String]) throws
+        -> NativePendingMutation
+    {
+        do {
+            let outcome = try runtime.mutation(name: path, args: arguments)
+            return NativePendingMutation(outcome: outcome, client: self)
+        } catch {
+            throw NativeError.translating(error)
         }
     }
 
@@ -118,7 +125,7 @@ public final class NativeClient: Sendable {
     }
 
     /// Runs `operation` with a cancellation signal tied to the current task.
-    private func perform<Output: Sendable>(
+    func perform<Output: Sendable>(
         _ operation: (CancellationSignal) async throws -> Output
     ) async throws -> Output {
         let cancellation = CancellationSignal()

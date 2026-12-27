@@ -2,6 +2,7 @@ use std::{
     collections::HashMap,
     future::Future,
     sync::{Arc, Mutex, PoisonError},
+    task::Poll,
 };
 
 use convex::{
@@ -21,6 +22,8 @@ use crate::{
     AuthTokenProvider, CancellationSignal, ConnectionObserver, QueryObserver, RuntimeError,
 };
 
+type MutationOutcome = Result<String, RuntimeError>;
+
 /// Identifies this client to the deployment's `Convex-Client` header.
 const CLIENT_ID: &str = concat!("swift-convex-", env!("CARGO_PKG_VERSION"));
 
@@ -37,6 +40,14 @@ const CONNECTION_STATE_BUFFER: usize = 64;
 pub struct RuntimeClient {
     shared: Arc<Shared>,
     runtime: Mutex<Option<Runtime>>,
+    /// The mutation queue, created with its submitter task by the first mutation.
+    mutations: Mutex<Option<mpsc::UnboundedSender<QueuedMutation>>>,
+}
+
+/// A validated mutation waiting for its turn, and where its outcome goes.
+struct QueuedMutation {
+    request: FunctionRequest,
+    reply: oneshot::Sender<MutationOutcome>,
 }
 
 /// State shared with runtime tasks. It never owns the runtime, so a task can never drop it.
@@ -68,6 +79,7 @@ impl RuntimeClient {
                 installed_provider: tokio::sync::Mutex::new(None),
             }),
             runtime: Mutex::new(None),
+            mutations: Mutex::new(None),
         }
     }
 
@@ -98,26 +110,25 @@ impl RuntimeClient {
         .await
     }
 
-    /// Runs mutation `name` and returns its Convex-encoded result.
+    /// Queues mutation `name` behind every mutation this client queued before it.
     ///
-    /// Cancellation stops waiting for the result; the mutation may still run on the server.
-    pub async fn mutation(
+    /// The deployment receives, and runs, this client's mutations in queue order. Queuing never
+    /// waits for the connection or for earlier mutations, which may still be in flight. When
+    /// several threads queue at once, the queue orders them as they arrive. A malformed path or
+    /// argument returns [`RuntimeError::InvalidRequest`] and queues nothing.
+    pub fn mutation(
         &self,
         name: String,
         args: HashMap<String, String>,
-        cancellation: Arc<CancellationSignal>,
-    ) -> Result<String, RuntimeError> {
+    ) -> Result<Arc<PendingMutation>, RuntimeError> {
         let request = FunctionRequest::parse(name, args)?;
-        let shared = Arc::clone(&self.shared);
-        self.run(&cancellation, async move {
-            let mut client = shared.connected_client().await?;
-            let result = client
-                .mutation(&request.path, request.arguments)
-                .await
-                .map_err(RuntimeError::internal)?;
-            function_output(result)
-        })
-        .await
+        let (reply, outcome) = oneshot::channel();
+        self.mutation_queue()?
+            .send(QueuedMutation { request, reply })
+            .map_err(|_| RuntimeError::internal("The mutation queue stopped"))?;
+        Ok(Arc::new(PendingMutation {
+            outcome: Mutex::new(Some(outcome)),
+        }))
     }
 
     /// Runs action `name` and returns its Convex-encoded result.
@@ -235,6 +246,22 @@ impl RuntimeClient {
         Ok(handle)
     }
 
+    /// Returns the mutation queue, starting it and its submitter on first use.
+    fn mutation_queue(&self) -> Result<mpsc::UnboundedSender<QueuedMutation>, RuntimeError> {
+        let mut slot = self
+            .mutations
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some(queue) = slot.as_ref() {
+            return Ok(queue.clone());
+        }
+        let (queue, queued) = mpsc::unbounded_channel();
+        self.handle()?
+            .spawn(submit_mutations(Arc::clone(&self.shared), queued));
+        *slot = Some(queue.clone());
+        Ok(queue)
+    }
+
     /// Runs `work` on the runtime until it completes or `cancellation` fires.
     ///
     /// Cancellation, or dropping the returned future, aborts `work`.
@@ -321,6 +348,81 @@ impl Shared {
         });
         client.set_auth_callback(fetcher).await;
         Ok(())
+    }
+}
+
+/// Hands queued mutations to the Convex client one at a time, in queue order, without waiting
+/// for any result.
+async fn submit_mutations(
+    shared: Arc<Shared>,
+    mut queued: mpsc::UnboundedReceiver<QueuedMutation>,
+) {
+    while let Some(QueuedMutation { request, reply }) = queued.recv().await {
+        let mut client = match shared.connected_client().await {
+            Ok(client) => client,
+            Err(error) => {
+                let _ = reply.send(Err(error));
+                continue;
+            }
+        };
+        let mut mutation = Box::pin(async move {
+            let result = client
+                .mutation(&request.path, request.arguments)
+                .await
+                .map_err(RuntimeError::internal)?;
+            function_output(result)
+        });
+        // `ConvexClient::mutation` hands the request to the Convex worker on its first poll,
+        // before awaiting the result. Polling it here, before taking the next mutation, makes
+        // the worker see mutations in queue order; the rest of the wait runs on its own task.
+        match futures::poll!(&mut mutation) {
+            Poll::Ready(outcome) => {
+                let _ = reply.send(outcome);
+            }
+            Poll::Pending => {
+                tokio::spawn(async move {
+                    let _ = reply.send(mutation.await);
+                });
+            }
+        }
+    }
+}
+
+/// The outcome of a queued mutation.
+#[derive(Debug, uniffi::Object)]
+pub struct PendingMutation {
+    outcome: Mutex<Option<oneshot::Receiver<MutationOutcome>>>,
+}
+
+#[uniffi::export]
+impl PendingMutation {
+    /// Waits for the mutation's Convex-encoded result.
+    ///
+    /// Cancellation stops the wait, not the mutation: the deployment may still commit it. Only
+    /// the first call receives the result; a later call fails with [`RuntimeError::Internal`].
+    pub async fn result(
+        &self,
+        cancellation: Arc<CancellationSignal>,
+    ) -> Result<String, RuntimeError> {
+        let outcome = self
+            .outcome
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+            .ok_or_else(|| RuntimeError::internal("The mutation's result was already taken"))?;
+        let mut cancelled = cancellation.subscribe();
+        if *cancelled.borrow_and_update() {
+            return Err(RuntimeError::Cancelled);
+        }
+        tokio::select! {
+            biased;
+            Ok(()) = raised(&mut cancelled) => Err(RuntimeError::Cancelled),
+            delivered = outcome => delivered.unwrap_or_else(|_| {
+                Err(RuntimeError::internal(
+                    "The native runtime stopped before the mutation completed",
+                ))
+            }),
+        }
     }
 }
 

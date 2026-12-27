@@ -11,11 +11,19 @@ struct NativeTransport: ConvexTransport {
             switch kind {
             case .query:
                 return try await client.query(path, arguments: arguments)
-            case .mutation:
-                return try await client.mutation(path, arguments: arguments)
             case .action:
                 return try await client.action(path, arguments: arguments)
             }
+        } catch let error as NativeError {
+            throw ConvexClientError(error)
+        }
+    }
+
+    func enqueueMutation(path: String, arguments: [String: String]) throws
+        -> any ConvexPendingMutation
+    {
+        do {
+            return NativeMutation(pending: try client.enqueueMutation(path, arguments: arguments))
         } catch let error as NativeError {
             throw ConvexClientError(error)
         }
@@ -44,6 +52,19 @@ struct NativeTransport: ConvexTransport {
     ) async throws {
         do {
             try await client.setAuthenticationProvider(fetchToken)
+        } catch let error as NativeError {
+            throw ConvexClientError(error)
+        }
+    }
+}
+
+/// A mutation queued in the native client, reporting failures as ``ConvexClientError``.
+struct NativeMutation: ConvexPendingMutation {
+    let pending: NativePendingMutation
+
+    func result() async throws -> String {
+        do {
+            return try await pending.result()
         } catch let error as NativeError {
             throw ConvexClientError(error)
         }

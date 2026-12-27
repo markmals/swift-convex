@@ -18,8 +18,8 @@ if ProcessInfo.processInfo.environment["CONVEX_NATIVE_LOCAL"] == "1" {
 } else {
     nativeRuntime = .binaryTarget(
         name: "ConvexRuntimeFFI",
-        url: "https://api.github.com/repos/markmals/swift-convex/releases/assets/761266205.zip",
-        checksum: "77edb2930791f0f4b8cfa447dc96174f83b43ab16993c6fd3ade5266af30de60"
+        url: "https://api.github.com/repos/markmals/swift-convex/releases/assets/931096415.zip",
+        checksum: "ab8308679d13732824ab9d02cb7307a8ab01f6878e4c97d40d59f4f476b65714"
     )
 }
 

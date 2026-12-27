@@ -25,6 +25,11 @@
         "source": "import Convex\nfunc invalidRequest(_ client: ConvexClient, messageID: DocumentID<API.Tables.Messages>) async throws {\n    _ = try await client.execute(mutation: API.Notifications.Deliver(messageID: messageID))\n}\n"
     },
     {
+        "name": "action-enqueued-as-mutation",
+        "diagnostic": "MutationRequest",
+        "source": "import Convex\nfunc invalidRequest(_ client: ConvexClient, messageID: DocumentID<API.Tables.Messages>) {\n    _ = client.enqueue(mutation: API.Notifications.Deliver(messageID: messageID))\n}\n"
+    },
+    {
         "name": "mutation-as-action",
         "diagnostic": "ActionRequest",
         "source": "import Convex\nfunc invalidRequest(_ client: ConvexClient, channelID: DocumentID<API.Tables.Channels>) async throws {\n    _ = try await client.execute(action: API.Messages.Send(body: \"hello\", channelID: channelID))\n}\n"

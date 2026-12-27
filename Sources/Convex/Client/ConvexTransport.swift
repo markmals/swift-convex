@@ -3,9 +3,15 @@
 /// Public clients always use ``NativeTransport``; this seam exists so tests can drive
 /// callback ordering and registration races deterministically.
 protocol ConvexTransport: Sendable {
-    /// Runs a one-shot function and returns its Convex-encoded JSON result.
+    /// Runs a one-shot query or action and returns its Convex-encoded JSON result.
     func call(_ kind: OperationKind, path: String, arguments: [String: String]) async throws
         -> String
+
+    /// Queues a mutation behind every mutation queued before it, without suspending.
+    ///
+    /// Mutations reach the deployment in queue order and never wait for earlier results.
+    func enqueueMutation(path: String, arguments: [String: String]) throws
+        -> any ConvexPendingMutation
 
     /// Registers a live query.
     ///
@@ -24,15 +30,22 @@ protocol ConvexTransport: Sendable {
     ) async throws
 }
 
+/// A queued mutation.
+protocol ConvexPendingMutation: Sendable {
+    /// Waits for the mutation's Convex-encoded JSON result.
+    ///
+    /// Task cancellation stops the wait, not the mutation.
+    func result() async throws -> String
+}
+
 /// A registered live query.
 protocol ConvexTransportSubscription: Sendable {
     /// Stops callback delivery; repeated calls have no further effect.
     func cancel()
 }
 
-/// The backend function kinds that a one-shot call can run.
+/// The backend function kinds that ``ConvexTransport/call(_:path:arguments:)`` runs.
 enum OperationKind: Sendable {
     case query
-    case mutation
     case action
 }

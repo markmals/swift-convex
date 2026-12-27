@@ -55,6 +55,15 @@ enum ClientFixtures {
         }
     }
 
+    struct UnencodableMutation: MutationRequest {
+        typealias Output = String
+        static let functionPath = "messages:broken"
+
+        func encodeArguments() throws -> [String: String] {
+            throw Failure.unencodable
+        }
+    }
+
     enum Failure: Error, Equatable {
         case unencodable
         case unexpectedCall
@@ -63,9 +72,25 @@ enum ClientFixtures {
     }
 
     struct Call: Sendable, Equatable {
-        var kind: OperationKind
+        enum Kind: Sendable, Equatable {
+            case query
+            case mutation
+            case action
+        }
+
+        var kind: Kind
         var path: String
         var arguments: [String: String]
+    }
+
+    /// A queued mutation whose result comes from the transport's responder when awaited.
+    struct PendingCall: ConvexPendingMutation {
+        let call: Call
+        let respond: Transport.Responder
+
+        func result() async throws -> String {
+            try await respond(call)
+        }
     }
 
     typealias TokenLookup = @Sendable (_ forceRefresh: Bool) async throws -> String?
@@ -86,6 +111,7 @@ enum ClientFixtures {
         private let beforeInstallingProvider: @Sendable () async throws -> Void
         private let state = OSAllocatedUnfairLock(initialState: State())
         private let registrations = AsyncQueue<Subscription>()
+        private let queuedMutations = AsyncQueue<Call>()
 
         // Runs the registration hook after installing callbacks but before returning the handle.
         init(
@@ -114,6 +140,11 @@ enum ClientFixtures {
             await registrations.next()
         }
 
+        /// Waits until the client queues its next mutation.
+        func nextQueuedMutation() async -> Call {
+            await queuedMutations.next()
+        }
+
         func reportConnection(_ connection: ConvexConnectionState) {
             state.withLock { $0.connectionHandler }?(connection)
         }
@@ -121,9 +152,22 @@ enum ClientFixtures {
         func call(_ kind: OperationKind, path: String, arguments: [String: String]) async throws
             -> String
         {
-            let call = Call(kind: kind, path: path, arguments: arguments)
+            let call = Call(
+                kind: kind == .query ? .query : .action,
+                path: path,
+                arguments: arguments
+            )
             state.withLock { $0.calls.append(call) }
             return try await respond(call)
+        }
+
+        func enqueueMutation(path: String, arguments: [String: String]) throws
+            -> any ConvexPendingMutation
+        {
+            let call = Call(kind: .mutation, path: path, arguments: arguments)
+            state.withLock { $0.calls.append(call) }
+            queuedMutations.push(call)
+            return PendingCall(call: call, respond: respond)
         }
 
         func subscribe(

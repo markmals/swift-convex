@@ -1130,6 +1130,148 @@ public func FfiConverterTypeConnectionObserver_lower(_ value: ConnectionObserver
 
 
 /**
+ * The outcome of a queued mutation.
+ */
+public protocol PendingMutationProtocol: AnyObject, Sendable {
+    
+    /**
+     * Waits for the mutation's Convex-encoded result.
+     *
+     * Cancellation stops the wait, not the mutation: the deployment may still commit it. Only
+     * the first call receives the result; a later call fails with [`RuntimeError::Internal`].
+     */
+    func result(cancellation: CancellationSignal) async throws  -> String
+    
+}
+/**
+ * The outcome of a queued mutation.
+ */
+open class PendingMutation: PendingMutationProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_convex_runtime_fn_clone_pendingmutation(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_convex_runtime_fn_free_pendingmutation(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * Waits for the mutation's Convex-encoded result.
+     *
+     * Cancellation stops the wait, not the mutation: the deployment may still commit it. Only
+     * the first call receives the result; a later call fails with [`RuntimeError::Internal`].
+     */
+open func result(cancellation: CancellationSignal)async throws  -> String  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_convex_runtime_fn_method_pendingmutation_result(
+                        self.uniffiCloneHandle(),FfiConverterTypeCancellationSignal_lower(cancellation)
+                )
+            },
+            pollFunc: ffi_convex_runtime_rust_future_poll_rust_buffer,
+            completeFunc: ffi_convex_runtime_rust_future_complete_rust_buffer,
+            freeFunc: ffi_convex_runtime_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterString.lift,
+            errorHandler: FfiConverterTypeRuntimeError_lift
+        )
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePendingMutation: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = PendingMutation
+
+    public static func lift(_ handle: UInt64) throws -> PendingMutation {
+        return PendingMutation(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: PendingMutation) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PendingMutation {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: PendingMutation, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePendingMutation_lift(_ handle: UInt64) throws -> PendingMutation {
+    return try FfiConverterTypePendingMutation.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePendingMutation_lower(_ value: PendingMutation) -> UInt64 {
+    return FfiConverterTypePendingMutation.lower(value)
+}
+
+
+
+
+
+
+/**
  * Receives one subscription's results, in the order the Convex client produced them.
  *
  * Calls arrive serially on a runtime worker thread and must return promptly. An `Err` result,
@@ -1408,11 +1550,14 @@ public protocol RuntimeClientProtocol: AnyObject, Sendable {
     func action(name: String, args: [String: String], cancellation: CancellationSignal) async throws  -> String
     
     /**
-     * Runs mutation `name` and returns its Convex-encoded result.
+     * Queues mutation `name` behind every mutation this client queued before it.
      *
-     * Cancellation stops waiting for the result; the mutation may still run on the server.
+     * The deployment receives, and runs, this client's mutations in queue order. Queuing never
+     * waits for the connection or for earlier mutations, which may still be in flight. When
+     * several threads queue at once, the queue orders them as they arrive. A malformed path or
+     * argument returns [`RuntimeError::InvalidRequest`] and queues nothing.
      */
-    func mutation(name: String, args: [String: String], cancellation: CancellationSignal) async throws  -> String
+    func mutation(name: String, args: [String: String]) throws  -> PendingMutation
     
     /**
      * Runs query `name` once and returns its Convex-encoded result.
@@ -1539,24 +1684,22 @@ open func action(name: String, args: [String: String], cancellation: Cancellatio
 }
     
     /**
-     * Runs mutation `name` and returns its Convex-encoded result.
+     * Queues mutation `name` behind every mutation this client queued before it.
      *
-     * Cancellation stops waiting for the result; the mutation may still run on the server.
+     * The deployment receives, and runs, this client's mutations in queue order. Queuing never
+     * waits for the connection or for earlier mutations, which may still be in flight. When
+     * several threads queue at once, the queue orders them as they arrive. A malformed path or
+     * argument returns [`RuntimeError::InvalidRequest`] and queues nothing.
      */
-open func mutation(name: String, args: [String: String], cancellation: CancellationSignal)async throws  -> String  {
-    return
-        try  await uniffiRustCallAsync(
-            rustFutureFunc: {
-                uniffi_convex_runtime_fn_method_runtimeclient_mutation(
-                        self.uniffiCloneHandle(),FfiConverterString.lower(name),FfiConverterDictionaryStringString.lower(args),FfiConverterTypeCancellationSignal_lower(cancellation)
-                )
-            },
-            pollFunc: ffi_convex_runtime_rust_future_poll_rust_buffer,
-            completeFunc: ffi_convex_runtime_rust_future_complete_rust_buffer,
-            freeFunc: ffi_convex_runtime_rust_future_free_rust_buffer,
-            liftFunc: FfiConverterString.lift,
-            errorHandler: FfiConverterTypeRuntimeError_lift
-        )
+open func mutation(name: String, args: [String: String])throws  -> PendingMutation  {
+    return try  FfiConverterTypePendingMutation_lift(try rustCallWithError(FfiConverterTypeRuntimeError_lift) {
+        uniffiCallStatus in
+    uniffi_convex_runtime_fn_method_runtimeclient_mutation(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(name),
+        FfiConverterDictionaryStringString.lower(args),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -2343,10 +2486,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_convex_runtime_checksum_method_cancellationsignal_cancel() != 64364) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_convex_runtime_checksum_method_pendingmutation_result() != 53672) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_convex_runtime_checksum_method_runtimeclient_action() != 11032) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_convex_runtime_checksum_method_runtimeclient_mutation() != 48436) {
+    if (uniffi_convex_runtime_checksum_method_runtimeclient_mutation() != 56) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_convex_runtime_checksum_method_runtimeclient_query() != 25782) {
