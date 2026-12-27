@@ -1,6 +1,8 @@
 # Swift Convex
 
-This Swift package follows the Workbench process, loaded from `.workbench`, a gitignored link restored by `mise install`.
+Use Workbench for process decisions the human leaves open. Their explicit instructions in this conversation take precedence over all Workbench guidance, including the setup steps below.
+
+This Swift package loads Workbench from `.workbench`, a gitignored link restored by `mise install`.
 
 ## First-run setup
 
