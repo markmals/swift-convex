@@ -10,7 +10,7 @@ Add the package through Swift Package Manager:
 
 ```swift
 .package(
-    url: "https://github.com/markmals/swift-convex.git",
+    url: "https://github.com/proj-theseus/swift-convex.git",
     from: "0.2.0"
 )
 ```
@@ -21,7 +21,7 @@ The source repository and checksummed native artifact are public; package instal
 
 ## Generate the contract
 
-The separate [backend exporter](https://github.com/markmals/convex-contract-exporter) reads TypeScript beside the server and writes runtime-neutral JSON. Its current compatibility pins are TypeScript 5.9.3 and Convex 1.50.0; it does not execute backend modules.
+The separate [backend exporter](https://github.com/proj-theseus/convex-contract-exporter) reads TypeScript beside the server and writes runtime-neutral JSON. Its current compatibility pins are TypeScript 5.9.3 and Convex 1.50.0; it does not execute backend modules.
 
 ```sh
 npx convex-contract-export --project convex/tsconfig.json --output contracts/convex-contract.json

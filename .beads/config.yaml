@@ -72,7 +72,7 @@
 # - github.token    → use GITHUB_TOKEN env var instead
 
 sync:
-    remote: "git+https://github.com/markmals/swift-convex.git"
+    remote: "git+https://github.com/proj-theseus/swift-convex.git"
 export:
     auto: true
 dolt:

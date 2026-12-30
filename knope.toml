@@ -25,7 +25,7 @@ change_templates = [
 ]
 
 [github]
-owner = "markmals"
+owner = "proj-theseus"
 repo = "swift-convex"
 
 # `.github/workflows/prepare-release.yml` runs this on every push to `main`: it keeps one release

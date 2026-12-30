@@ -3,7 +3,7 @@ id: proposal.0002
 title: Ordered, Exactly-Once Mutations
 authors: [Claude (agent, for Mark Malstrom)]
 status: implemented
-pull-request: https://github.com/markmals/swift-convex/pull/6
+pull-request: https://github.com/proj-theseus/swift-convex/pull/6
 issues: []
 supersedes: []
 ---
@@ -197,7 +197,7 @@ Apps raise their dependency floor to `from: "0.2.0"`. SwiftPM's `from: "0.1.0"` 
 
 ## Preview
 
-- Artifact: prerelease package. The pull-request branch pins the published `native-runtime-0.2.0` prerelease asset, so any SwiftPM package can depend on `.package(url: "https://github.com/markmals/swift-convex.git", branch: "ordered-mutations")` and exercise the change, for example Field Guide locally without committing the change. The live suite against the fixture backend exercises both guarantees end to end.
+- Artifact: prerelease package. The pull-request branch pins the published `native-runtime-0.2.0` prerelease asset, so any SwiftPM package can depend on `.package(url: "https://github.com/proj-theseus/swift-convex.git", branch: "ordered-mutations")` and exercise the change, for example Field Guide locally without committing the change. The live suite against the fixture backend exercises both guarantees end to end.
 - Reason: the native artifact must be published for the release anyway, so the branch is a realistic, installable package at no extra cost and without a throwaway tag. The repository and its assets are public.
 
 ## Policies and decisions checked
