@@ -3,7 +3,7 @@ id: proposal.0001
 title: Type-Safe Swift Contracts for Convex
 authors: [OpenAI coding assistant]
 status: implemented
-pull-request: https://github.com/markmals/swift-convex/pull/1
+pull-request: https://github.com/proj-theseus/swift-convex/pull/1
 issues: []
 supersedes: []
 ---
@@ -334,4 +334,4 @@ An optional model-coding macro could help teams writing custom Swift boundary ty
 
 None. The reviewed API uses `Convex`, `ConvexClient`, constructed requests, Observable `observe(_:)`, one-shot `fetch(_:)`, `snapshots(for:)`, `execute(mutation:)`, and `execute(action:)`. Generated request names and namespaces remain unchanged. The backend exports a neutral contract through separate TypeScript tooling, and the runtime reuses the official Rust client. The approved initial scope is arm64 iOS/macOS without a custom macro package.
 
-The human explicitly authorized the transition to `awaiting-implementation` after the [Observable query comment](https://github.com/markmals/swift-convex/pull/1#discussion_r4607336963) was incorporated. Native ownership, Observation lifetime, codecs, artifact distribution, and compiler-version compatibility remain engineering verification gates. A contradiction that changes the approved behavior requires a design revision rather than a silent reduction in scope.
+The human explicitly authorized the transition to `awaiting-implementation` after the [Observable query comment](https://github.com/proj-theseus/swift-convex/pull/1#discussion_r4607336963) was incorporated. Native ownership, Observation lifetime, codecs, artifact distribution, and compiler-version compatibility remain engineering verification gates. A contradiction that changes the approved behavior requires a design revision rather than a silent reduction in scope.

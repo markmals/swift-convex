@@ -15,7 +15,7 @@ The consumer deliberately ignores `CONVEX_NATIVE_LOCAL` and downloads the public
 
 ## Live fixture
 
-The separate [exporter repository](https://github.com/markmals/convex-contract-exporter) owns the disposable backend. `Fixtures/LiveBackend/contract.json` was exported from its commit `a33e3e0d5051f33d4cba206a4c83ad7f229cafa8`; the fixture backend binary is pinned there. Preserve that artifact's canonical formatting rather than reformatting it in Swift tooling.
+The separate [exporter repository](https://github.com/proj-theseus/convex-contract-exporter) owns the disposable backend. `Fixtures/LiveBackend/contract.json` was exported from its commit `a33e3e0d5051f33d4cba206a4c83ad7f229cafa8`; the fixture backend binary is pinned there. Preserve that artifact's canonical formatting rather than reformatting it in Swift tooling.
 
 With that repository checked out beside this one:
 
